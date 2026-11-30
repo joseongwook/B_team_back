@@ -27,3 +27,4 @@ exports.createPost = async (req, res) => {
         res.status(500).json({ message: '저장 실패', error: err.message });
     }
 };
+
