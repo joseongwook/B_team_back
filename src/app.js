@@ -20,6 +20,7 @@ app.use(cors({
     origin: 'http://localhost:3000',
     credentials: true,
 })); // React 개발 서버 허용
+
 app.use(session({
     secret: process.env.SESSION_SECRET,
     resave: false,
@@ -31,6 +32,7 @@ app.use(session({
         maxAge: 1000 * 60 * 30,
     },
 }));
+
 app.use(express.json()); // JSON 요청 본문 파싱
 
 // 라우트 등록
