@@ -5,7 +5,6 @@ require('dotenv').config();
 
 const postRoutes = require('./routes/postRoutes');
 const loginRoutes = require('./routes/loginRoutes');
-const adminLoginRoutes = require('./routes/adminLoginRoutes');
 const productRoutes = require('./routes/productRoutes');
 const memberRoutes = require('./routes/memberRoutes');
 const adminProductRoutes = require('./routes/adminProductRoutes');
@@ -41,7 +40,7 @@ app.use('/api/login', loginRoutes);
 app.use('/api/product',productRoutes);
 app.use('/api/member',memberRoutes);
 
-app.use('/api/adminLogin',adminLoginRoutes);
+// app.use('/api/adminLogin',adminLoginRoutes);
 app.use('/api/adminProduct',adminProductRoutes);
 app.use('/api/adminMember',adminMemberRoutes);
 
