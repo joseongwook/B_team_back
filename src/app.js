@@ -4,7 +4,6 @@ const session = require('express-session');
 require('dotenv').config();
 
 const postRoutes = require('./routes/postRoutes');
-const loginRoutes = require('./routes/loginRoutes');
 const productRoutes = require('./routes/productRoutes');
 const memberRoutes = require('./routes/memberRoutes');
 const adminProductRoutes = require('./routes/adminProductRoutes');
@@ -35,12 +34,11 @@ app.use(session({
 app.use(express.json()); // JSON 요청 본문 파싱
 
 // 라우트 등록
+
 app.use('/api/posts', postRoutes);
-app.use('/api/login', loginRoutes);
 app.use('/api/product',productRoutes);
 app.use('/api/member',memberRoutes);
 
-// app.use('/api/adminLogin',adminLoginRoutes);
 app.use('/api/adminProduct',adminProductRoutes);
 app.use('/api/adminMember',adminMemberRoutes);
 
