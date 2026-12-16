@@ -2,9 +2,9 @@
 비팀 백엔드
 
 서버세팅
-### `npm init -y`
-### `npm install express mysql2 dotenv cors`
-### `npm install -D nodemon`
+### `npm init -y` 초기화
+### `npm install express mysql2 dotenv cors express-session` 익스프레스,mysql,cors,dotenv,session
+### `npm install -D nodemon` nodemon
 
 서버테스트
 ### `npm run dev`
