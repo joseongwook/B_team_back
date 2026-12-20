@@ -1,7 +1,11 @@
 const express = require('express');
 const cors = require('cors');
-const session = require('express-session');
+const path = require('path');
 require('dotenv').config();
+
+if (!process.env.JWT_SECRET && !process.env.SESSION_SECRET) {
+    throw new Error('JWT_SECRET must be configured before starting the server.');
+}
 
 const postRoutes = require('./routes/postRoutes');
 const productRoutes = require('./routes/productRoutes');
@@ -20,19 +24,9 @@ app.use(cors({
     credentials: true,
 })); // React 개발 서버 허용
 
-app.use(session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 1000 * 60 * 30,
-    },
-}));
-
 app.use(express.json()); // JSON 요청 본문 파싱
+app.use('/public', express.static(path.join(__dirname, '../public')));
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // 라우트 등록
 
