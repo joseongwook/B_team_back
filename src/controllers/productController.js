@@ -12,8 +12,8 @@ exports.getFamily = async (req, res) => {
         p.p_original_price AS original_price,
 
         CASE
-            WHEN p.shipping_type_id = 1 THEN 1
-            ELSE 0
+          WHEN p.shipping_type_id = 1 THEN 1
+          ELSE 0
         END AS rocket_delivery,
 
         CASE
@@ -50,20 +50,20 @@ exports.getFamily = async (req, res) => {
       ) AS rv
         ON p.p_id = rv.p_id
 
-        LEFT JOIN (
-          SELECT
-              p_id,
-              SUM(quantity) AS sales_count
-          FROM order_item
-          WHERE item_status IN (
-              'COMPLETED',
-              'DELIVERED',
-              'SHIPPING',
-              'ORDERED'
-          )
-          GROUP BY p_id
+      LEFT JOIN (
+        SELECT
+          p_id,
+          SUM(quantity) AS sales_count
+        FROM order_item
+        WHERE item_status IN (
+          'COMPLETED',
+          'DELIVERED',
+          'SHIPPING',
+          'ORDERED'
+        )
+        GROUP BY p_id
       ) AS s
-          ON p.p_id = s.p_id
+        ON p.p_id = s.p_id
 
       WHERE p.category_id = 18
         AND p.p_code LIKE 'FAMILY-DIAPER%'
@@ -85,6 +85,7 @@ exports.getFamily = async (req, res) => {
     });
   }
 };
+
 
 // 상품 상세 정보 조회
 exports.getProductDetail = async (req, res) => {
@@ -127,7 +128,7 @@ exports.getProductDetail = async (req, res) => {
       WHERE p.p_id = ?
     `;
 
-    // SQL 실행
+    // 상품 정보 조회
     const [rows] = await db.query(sql, [id]);
 
     // 해당 상품이 없는 경우
@@ -137,8 +138,33 @@ exports.getProductDetail = async (req, res) => {
       });
     }
 
-    // 상품 하나의 정보 반환
-    res.json(rows[0]);
+    // 상품 이미지 조회
+    const imageSql = `
+      SELECT
+        img_id,
+        img_server_name,
+        img_path,
+        image_type,
+        sort_order
+      FROM product_images
+      WHERE p_id = ?
+      ORDER BY FIELD(
+        image_type,
+        'THUMB',
+        'MAIN',
+        'SUB',
+        'DETAIL'
+      ), sort_order ASC
+    `;
+
+    // 이미지 SQL 실행
+    const [images] = await db.query(imageSql, [id]);
+
+    // 상품 정보와 이미지 정보 함께 반환
+    res.json({
+      ...rows[0],
+      images: images
+    });
 
   } catch (err) {
     console.error('상품 상세 조회 실패:', err);
