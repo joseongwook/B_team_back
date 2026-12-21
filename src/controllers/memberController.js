@@ -1,4 +1,6 @@
 const db = require('../config/db');
+const bcrypt = require('bcryptjs');
+
 
 //로그인
 exports.login = async (req, res, next) => {
@@ -82,6 +84,116 @@ exports.logout = (req, res, next) => {
         return clearSessionCookie();
     });
 };
+// 회원가입
 exports.join = async (req, res, next) => {
-    return false;
-}
+
+    // 프론트엔드에서 전달받은 회원정보
+    const {
+        email,
+        password,
+        user_name,
+        tel_no
+    } = req.body || {};
+
+    // 필수 입력값 확인
+    if (
+        !email?.trim() ||
+        !password ||
+        !user_name?.trim() ||
+        !tel_no?.trim()
+    ) {
+        return res.status(400).json({
+            error: '모든 회원정보를 입력해주세요.'
+        });
+    }
+
+    // 이메일 형식 확인
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(email.trim())) {
+        return res.status(400).json({
+            error: '올바른 이메일을 입력해주세요.'
+        });
+    }
+
+    // 비밀번호 길이 확인
+    if (password.length < 4) {
+        return res.status(400).json({
+            error: '비밀번호는 네 자 이상이어야 합니다.'
+        });
+    }
+
+    try {
+
+        // 이메일 중복 확인
+        const [emailCheck] = await db.query(
+            'SELECT uid FROM customer WHERE email = ?',
+            [email.trim()]
+        );
+
+        if (emailCheck.length > 0) {
+            return res.status(409).json({
+                error: '이미 가입된 이메일입니다.'
+            });
+        }
+
+        // 휴대폰 번호 중복 확인
+        const [telCheck] = await db.query(
+            'SELECT uid FROM customer WHERE tel_no = ?',
+            [tel_no.trim()]
+        );
+
+        if (telCheck.length > 0) {
+            return res.status(409).json({
+                error: '이미 등록된 휴대폰 번호입니다.'
+            });
+        }
+
+        // 비밀번호 해시 처리
+        const hashedPassword = await bcrypt.hash(
+            password, 12
+        );
+
+        // 회원정보 등록
+        const sql = `
+            INSERT INTO customer (
+                email,
+                password,
+                user_name,
+                tel_no,
+                status_id,
+                grade_id
+            )
+            VALUES (?, ?, ?, ?, 1, 1)
+        `;
+
+        const [result] = await db.query(sql, [
+            email.trim(),
+            hashedPassword,
+            user_name.trim(),
+            tel_no.trim()
+        ]);
+
+        // 회원가입 성공
+        return res.status(201).json({
+            result: 1,
+            message: '회원가입이 완료되었습니다.',
+            uid: result.insertId
+        });
+
+    } catch (err) {
+
+        console.error('회원가입 실패:', err);
+
+        // 중복 데이터 등록 방지
+        if (err.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({
+                error: '이미 등록된 회원정보입니다.'
+            });
+        }
+
+        return res.status(500).json({
+            error: '회원가입 처리 중 오류가 발생했습니다.'
+        });
+    }
+};
