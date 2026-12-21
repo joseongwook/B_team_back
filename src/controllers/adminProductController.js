@@ -309,6 +309,81 @@ exports.deleteProduct = async (req, res) => {
     }
 }
 
+exports.updateProductStatuses = async (req, res) => {
+    const { productIds, statusCode, viewYn } = req.body || {};
+    const allowedStatusCodes = ['ON_SALE', 'SUSPENDED', 'SOLD_OUT'];
+
+    if (!Array.isArray(productIds) || productIds.length === 0) {
+        return res.status(400).json({ message: '변경할 상품을 하나 이상 선택해 주세요.' });
+    }
+
+    const normalizedIds = [...new Set(productIds.map(Number))];
+    if (normalizedIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+        return res.status(400).json({ message: '상품번호가 올바르지 않습니다.' });
+    }
+    if (statusCode !== undefined && !allowedStatusCodes.includes(statusCode)) {
+        return res.status(400).json({ message: '선택한 판매 상태가 올바르지 않습니다.' });
+    }
+    if (viewYn !== undefined && viewYn !== 'Y' && viewYn !== 'N') {
+        return res.status(400).json({ message: '선택한 노출 상태가 올바르지 않습니다.' });
+    }
+    if (statusCode === undefined && viewYn === undefined) {
+        return res.status(400).json({ message: '변경할 상태를 선택해 주세요.' });
+    }
+
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const placeholders = normalizedIds.map(() => '?').join(', ');
+        const [products] = await connection.query(
+            `SELECT p_id FROM products WHERE p_id IN (${placeholders}) AND del_yn = 'N' FOR UPDATE`,
+            normalizedIds
+        );
+        if (products.length !== normalizedIds.length) {
+            await connection.rollback();
+            return res.status(404).json({ message: '선택한 상품 중 존재하지 않거나 삭제된 상품이 있습니다.' });
+        }
+
+        const updates = [];
+        const values = [];
+        if (statusCode !== undefined) {
+            const [statuses] = await connection.query(
+                'SELECT ps_id FROM product_status WHERE status_code = ? LIMIT 1',
+                [statusCode]
+            );
+            if (statuses.length === 0) {
+                await connection.rollback();
+                return res.status(400).json({ message: '선택한 판매 상태를 찾을 수 없습니다.' });
+            }
+            updates.push('p_status = ?');
+            values.push(statuses[0].ps_id);
+        }
+        if (viewYn !== undefined) {
+            updates.push('p_view_yn = ?');
+            values.push(viewYn);
+        }
+        updates.push('last_update_date = NOW()');
+        values.push(...normalizedIds);
+
+        await connection.query(
+            `UPDATE products SET ${updates.join(', ')} WHERE p_id IN (${placeholders})`,
+            values
+        );
+        await connection.commit();
+        return res.json({
+            message: `${normalizedIds.length}개 상품의 상태를 변경했습니다.`,
+            updatedCount: normalizedIds.length,
+        });
+    } catch (error) {
+        await connection.rollback();
+        console.error('상품 일괄 상태 변경 실패', error);
+        return res.status(500).json({ message: '상품 상태를 변경하지 못했습니다.' });
+    } finally {
+        connection.release();
+    }
+};
+
 const toNullableNumber = (value) => {
     if (value === '' || value === null || value === undefined) return null;
     const number = Number(String(value).replace(/,/g, '').trim());
