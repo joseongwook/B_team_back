@@ -21,7 +21,6 @@ const PORT = process.env.PORT || 4000;
 // 미들웨어 설정
 app.use(cors({
     origin: 'http://localhost:3000',
-    credentials: true,
 })); // React 개발 서버 허용
 
 app.use(express.json()); // JSON 요청 본문 파싱

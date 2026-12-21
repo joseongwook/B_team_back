@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const memberRoutes = require('../controllers/memberController');
+const { authenticateToken } = require('../middleware/authenticateToken');
 
 router.post('/login', memberRoutes.login);
-router.get('/getSession', memberRoutes.getSession);
-router.post('/logout', memberRoutes.logout);
+router.get('/me', authenticateToken, memberRoutes.getCurrentUser);
 router.post('/join', memberRoutes.join);
 module.exports = router;
