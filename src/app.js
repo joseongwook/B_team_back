@@ -17,6 +17,7 @@ const adminDashBoardRoutes = require('./routes/adminDashBoardRoutes');
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+app.use(express.static(path.join(__dirname, 'public')));
 
 // 미들웨어 설정
 app.use(cors({
