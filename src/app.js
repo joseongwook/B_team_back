@@ -13,6 +13,7 @@ const memberRoutes = require('./routes/memberRoutes');
 const adminProductRoutes = require('./routes/adminProductRoutes');
 const adminMemberRoutes = require('./routes/adminMemberRoutes');
 const adminDashBoardRoutes = require('./routes/adminDashBoardRoutes');
+const cartRoutes = require('./routes/cartRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -33,7 +34,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use('/api/posts', postRoutes);
 app.use('/api/product',productRoutes);
 app.use('/api/member',memberRoutes);
-
+app.use('/api/cart',cartRoutes);
 app.use('/api/adminProduct',adminProductRoutes);
 app.use('/api/adminMember',adminMemberRoutes);
 app.use('/api/adminDashBoard',adminDashBoardRoutes);

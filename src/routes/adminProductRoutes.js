@@ -77,14 +77,6 @@ router.get('/filters/:category_id', adminProductController.getCategoryFilters);
 router.get('/detail/:p_id', adminProductController.getProductDetail);
 router.delete('/deleteData',adminProductController.deleteProduct);
 router.put('/bulkStatusUpdate', adminProductController.updateProductStatuses);
-router.post(
-    '/createData',
-    uploadProductImages,
-    adminProductController.createProduct
-);
-router.put(
-    '/updateData/:p_id',
-    uploadProductImages,
-    adminProductController.updateProduct
-);
+router.post('/createData',uploadProductImages,adminProductController.createProduct);
+router.put('/updateData/:p_id',uploadProductImages,adminProductController.updateProduct);
 module.exports = router;

@@ -4,9 +4,9 @@ const productRoutes = require('../controllers/productController');
 
 
 // 패밀리 상품 목록 조회
-router.get('/family', productRoutes.getFamily);
-router.get('/family/categories', productRoutes.getFamilyCategories);
-router.get('/family/filters', productRoutes.getFamilyFilters);
+router.get('/list/:id', productRoutes.getProduct);
+router.get('/list/categories/:id', productRoutes.getProductCategories);
+router.get('/list/filters/:id', productRoutes.getProductFilters);
 
 // 상품 상세 정보 조회
 router.get('/detail/:id', productRoutes.getProductDetail);

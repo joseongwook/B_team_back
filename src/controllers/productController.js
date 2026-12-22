@@ -1,6 +1,6 @@
 const db = require('../config/db');
 
-const getFamilyCategory = async (categoryId) => {
+const getProductCategory = async (categoryId) => {
   const [rows] = await db.query(
     `SELECT leaf.category_id
      FROM category leaf
@@ -18,25 +18,37 @@ const getFamilyCategory = async (categoryId) => {
   return rows.length > 0;
 };
 
-exports.getFamilyCategories = async (_req, res) => {
+exports.getProductCategories = async (req, res) => {
+  const categoryId = Number(req.params.id || 0);
+  if (!Number.isInteger(categoryId) || categoryId < 0) {
+    return res.status(400).json({ message: '올바른 카테고리 번호가 필요합니다.' });
+  }
   try {
     const [categories] = await db.query(
-      `SELECT leaf.category_id AS id,
-              leaf.category_name AS name,
-              middle.category_name AS parent_name
-       FROM category family
-       INNER JOIN category middle
-         ON middle.category_high_id = family.category_id
-        AND middle.active_yn = 'Y'
-       INNER JOIN category leaf
-         ON leaf.category_high_id = middle.category_id
-        AND leaf.active_yn = 'Y'
-       WHERE family.category_name = '패밀리'
-         AND family.active_yn = 'Y'
-         AND leaf.category_depth = 3
-       ORDER BY middle.sort_order, middle.category_id,
-                leaf.sort_order, leaf.category_id`
-    );
+      `SELECT DISTINCT
+         family.category_id AS family_id,
+         family.category_name AS family_name,
+         middle.category_id AS parent_id,
+         middle.category_name AS parent_name,
+         leaf.category_id AS id,
+         leaf.category_name AS name,
+         CASE
+           WHEN leaf.category_id = selected.category_id
+             THEN 1
+           ELSE 0
+           END AS is_selected
+        FROM category selected
+        INNER JOIN category family ON family.category_depth = 1 AND family.active_yn = 'Y'
+        INNER JOIN category middle ON middle.category_high_id = family.category_id AND middle.category_depth = 2 AND middle.active_yn = 'Y'
+        INNER JOIN category leaf ON leaf.category_high_id = middle.category_id AND leaf.category_depth = 3 AND leaf.active_yn = 'Y'
+       WHERE (? = 0 OR selected.category_id = ?)
+         AND selected.active_yn = 'Y'
+         AND ((selected.category_depth = 1 AND family.category_id = selected.category_id) OR (selected.category_depth = 2 AND middle.category_id = selected.category_id) OR (selected.category_depth = 3 AND middle.category_id = selected.category_high_id))
+       ORDER BY
+         middle.sort_order,
+         middle.category_id,
+         leaf.sort_order,
+         leaf.category_id;`, [categoryId, categoryId]);
     return res.json(categories);
   } catch (error) {
     console.error('패밀리 카테고리 조회 실패:', error);
@@ -44,34 +56,25 @@ exports.getFamilyCategories = async (_req, res) => {
   }
 };
 
-exports.getFamilyFilters = async (req, res) => {
-  const categoryId = Number(req.query.categoryId || 0);
+exports.getProductFilters = async (req, res) => {
+  const categoryId = Number(req.query.categoryId || req.params.id || 0);
   if (!Number.isInteger(categoryId) || categoryId < 0) {
     return res.status(400).json({ message: '올바른 카테고리 번호가 필요합니다.' });
   }
 
   try {
-    if (categoryId > 0 && !(await getFamilyCategory(categoryId))) {
-      return res.status(400).json({ message: '패밀리의 3Depth 카테고리를 선택해 주세요.' });
-    }
-
     const [rows] = await db.query(
-      `SELECT DISTINCT f.f_id, f.f_name, f.f_type, fd.fd_id, fd.f_option
+      `SELECT DISTINCT f.f_id,f.f_name,f.f_type,fd.fd_id,fd.f_option
        FROM category family
-       INNER JOIN category middle
-         ON middle.category_high_id = family.category_id
-        AND middle.active_yn = 'Y'
-       INNER JOIN category leaf
-         ON leaf.category_high_id = middle.category_id
-        AND leaf.active_yn = 'Y'
-        AND leaf.category_depth = 3
-       INNER JOIN filter_info fi ON fi.category_id = leaf.category_id
-       INNER JOIN filter f ON f.f_id = fi.f_id
-       LEFT JOIN filter_details fd ON fd.f_id = f.f_id
-       WHERE family.category_name = '패밀리'
-         AND family.active_yn = 'Y'
-         AND (? = 0 OR leaf.category_id = ?)
-       ORDER BY f.f_id, fd.sort_order, fd.fd_id`,
+        INNER JOIN category middle ON middle.category_high_id = family.category_id AND middle.category_depth = 2 AND middle.active_yn = 'Y'
+        INNER JOIN category leaf ON leaf.category_high_id = middle.category_id AND leaf.category_depth = 3 AND leaf.active_yn = 'Y'
+        INNER JOIN filter_info fi ON fi.category_id IN ( family.category_id, middle.category_id, leaf.category_id)
+        INNER JOIN filter f ON f.f_id = fi.f_id
+        LEFT JOIN filter_details fd ON fd.f_id = f.f_id
+        WHERE family.category_depth = 1
+            AND family.active_yn = 'Y'
+            AND (? = 0 OR ? IN ( family.category_id, middle.category_id, leaf.category_id))
+       ORDER BY f.f_id,fd.sort_order,fd.fd_id;`,
       [categoryId, categoryId]
     );
 
@@ -101,129 +104,123 @@ exports.getFamilyFilters = async (req, res) => {
 };
 
 // 패밀리 상품 목록 조회. categoryId가 없거나 0이면 패밀리 전체 상품을 조회한다.
-exports.getFamily = async (req, res) => {
+exports.getProduct = async (req, res) => {
+  const { id } = req.params;
   try {
     const categoryId = Number(req.query.categoryId || 0);
     if (!Number.isInteger(categoryId) || categoryId < 0) {
       return res.status(400).json({ message: '올바른 카테고리 번호가 필요합니다.' });
     }
-    if (categoryId > 0 && !(await getFamilyCategory(categoryId))) {
-      return res.status(400).json({ message: '패밀리의 3Depth 카테고리를 선택해 주세요.' });
-    }
 
-    const sql = `
+    const sql =
+        `WITH RECURSIVE category_tree AS (
+        SELECT
+          c.category_id,
+          c.category_name,
+          c.category_depth,
+          c.category_high_id
+        FROM category c
+        WHERE (? = 0 AND c.category_depth = 1 OR c.category_id = ?)
+          AND c.active_yn = 'Y'
+        UNION ALL
+        SELECT
+          c.category_id,
+          c.category_name,
+          c.category_depth,
+          c.category_high_id
+        FROM category c
+        INNER JOIN category_tree ct
+          ON c.category_high_id = ct.category_id
+        WHERE c.active_yn = 'Y'),
+        discount_info AS (
+           SELECT
+             pd.p_id,
+             pd.discount_price,
+             pd.discount_type,
+             pd.start_at,
+             pd.end_at,
+             ROW_NUMBER() OVER (PARTITION BY pd.p_id ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 ELSE 2 END, pd.start_at DESC, pd.discount_id DESC) AS rn
+           FROM product_discount pd
+           WHERE pd.active_yn = 'Y'
+             AND pd.start_at <= NOW()
+             AND pd.end_at > NOW()),
+         review_info AS (
+           SELECT
+             o.p_id,
+             ROUND(AVG(r.rating), 1) AS rating,
+             COUNT(r.review_id) AS review_count
+           FROM order_item o
+           INNER JOIN review r
+            ON o.order_item_id = r.order_item_id
+           WHERE r.visible_yn = 'Y'
+           GROUP BY o.p_id),
+         sales_info AS (
+           SELECT
+             p_id,
+             SUM(quantity) AS sales_count
+           FROM order_item
+           WHERE item_status IN ( 'COMPLETED', 'DELIVERED', 'SHIPPING', 'ORDERED') GROUP BY p_id),
+         thumbnail_info AS (
+           SELECT
+             i.p_id,
+             i.img_path,
+             i.img_server_name,
+             ROW_NUMBER() OVER (
+            PARTITION BY i.p_id
+            ORDER BY i.sort_order ASC, i.img_id ASC) AS rn
+               FROM product_images i
+               WHERE i.image_type = 'THUMB')
       SELECT
         p.p_id AS id,
         p.category_id,
         p.p_name AS name,
         p.brand_name AS brand,
-        COALESCE((
-          SELECT pd.discount_price
-          FROM product_discount pd
-          WHERE pd.p_id = p.p_id
-            AND pd.active_yn = 'Y'
-            AND pd.start_at <= NOW()
-            AND pd.end_at > NOW()
-          ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 ELSE 2 END,
-                   pd.start_at DESC
-          LIMIT 1
-        ), p.p_price) AS price,
+        COALESCE(pd.discount_price,p.p_price) AS price,
         p.p_original_price AS original_price,
         CASE
           WHEN p.shipping_type_id = 1 THEN 1
           ELSE 0
-        END AS rocket_delivery,
+          END AS rocket_delivery,
         CASE
-          WHEN p.p_original_price > COALESCE((
-            SELECT pd.discount_price
-            FROM product_discount pd
-            WHERE pd.p_id = p.p_id
-              AND pd.active_yn = 'Y'
-              AND pd.start_at <= NOW()
-              AND pd.end_at > NOW()
-            ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 ELSE 2 END,
-                     pd.start_at DESC
-            LIMIT 1
-          ), p.p_price)
-            AND p.p_original_price > 0
-          THEN ROUND(
-            (1 - COALESCE((
-              SELECT pd.discount_price
-              FROM product_discount pd
-              WHERE pd.p_id = p.p_id
-                AND pd.active_yn = 'Y'
-                AND pd.start_at <= NOW()
-                AND pd.end_at > NOW()
-              ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 ELSE 2 END,
-                       pd.start_at DESC
-              LIMIT 1
-            ), p.p_price) / p.p_original_price) * 100
-          )
+          WHEN p.p_original_price > 0
+            AND p.p_original_price >
+                COALESCE(pd.discount_price, p.p_price)
+            THEN ROUND(
+              (1 - COALESCE(pd.discount_price,p.p_price) / p.p_original_price) * 100)
           ELSE 0
-        END AS discount_rate,
-        (select case when i.img_path like 'http%' then concat(i.img_path,i.img_server_name) else concat('http://localhost:5000',i.img_path,i.img_server_name) end) as image,
+          END AS discount_rate,
+        CASE
+          WHEN i.img_path LIKE 'http%'
+            THEN CONCAT(i.img_path,i.img_server_name)
+          ELSE CONCAT('http://localhost:5000',i.img_path,i.img_server_name)
+          END AS image,
         COALESCE(rv.rating, 0) AS rating,
         COALESCE(rv.review_count, 0) AS review_count,
         p.create_date AS create_date,
         COALESCE(s.sales_count, 0) AS sales_count
-      FROM products AS p
-      INNER JOIN category c
-        ON c.category_id = p.category_id
-       AND c.category_depth = 3
-      INNER JOIN category middle
-        ON middle.category_id = c.category_high_id
-       AND middle.active_yn = 'Y'
-      INNER JOIN category family
-        ON family.category_id = middle.category_high_id
-      LEFT JOIN product_images AS i
-        ON p.p_id = i.p_id
-        AND i.image_type = 'THUMB'
-      LEFT JOIN (
-        SELECT
-          o.p_id,
-          ROUND(AVG(r.rating), 1) AS rating,
-          COUNT(r.review_id) AS review_count
-        FROM order_item AS o
-        JOIN review AS r
-          ON o.order_item_id = r.order_item_id
-        WHERE r.visible_yn = 'Y'
-        GROUP BY o.p_id
-      ) AS rv
-        ON p.p_id = rv.p_id
-      LEFT JOIN (
-        SELECT
-          p_id,
-          SUM(quantity) AS sales_count
-        FROM order_item
-        WHERE item_status IN (
-          'COMPLETED',
-          'DELIVERED',
-          'SHIPPING',
-          'ORDERED'
-        )
-        GROUP BY p_id
-      ) AS s
-        ON p.p_id = s.p_id
-      WHERE family.category_name = '패밀리'
-        AND family.active_yn = 'Y'
-        AND p.del_yn = 'N'
-        AND (? = 0 OR c.category_id = ?)
-      ORDER BY p.p_id ASC
-    `;
-
-    const [rows] = await db.query(sql, [categoryId, categoryId]);
-
+      FROM products p
+         INNER JOIN category_tree ct
+            ON p.category_id = ct.category_id
+         LEFT JOIN discount_info pd
+           ON p.p_id = pd.p_id
+             AND pd.rn = 1
+         LEFT JOIN thumbnail_info i
+           ON p.p_id = i.p_id
+             AND i.rn = 1
+         LEFT JOIN review_info rv
+           ON p.p_id = rv.p_id
+         LEFT JOIN sales_info s
+           ON p.p_id = s.p_id
+      WHERE p.del_yn = 'N'
+        AND p.p_view_yn = 'Y'
+        AND (? = 0 OR p.category_id = ?)
+      ORDER BY p.p_id ASC`;
+    const rootId = Number(id || 0);
+    if (!Number.isInteger(rootId) || rootId < 0) return res.status(400).json({ message: '올바른 카테고리 번호가 필요합니다.' });
+    const [rows] = await db.query(sql, [rootId, rootId, categoryId, categoryId]);
     if (rows.length === 0) return res.json(rows);
     const productIds = rows.map((product) => product.id);
-    const [productFilters] = await db.query(
-      `      SELECT pf.p_id, pf.f_id, pf.fd_id, pf.numeric_value, f.f_type,
-              fd.f_option AS option_name
-       FROM product_filter pf
-       INNER JOIN filter f ON f.f_id = pf.f_id
-       LEFT JOIN filter_details fd ON fd.fd_id = pf.fd_id
-       WHERE pf.p_id IN (${productIds.map(() => '?').join(', ')})`,
-      productIds
-    );
+    const [productFilters] = await db.query(`SELECT pf.p_id, pf.f_id, pf.fd_id, pf.numeric_value, f.f_type,fd.f_option AS option_name FROM product_filter pf INNER JOIN filter f ON f.f_id = pf.f_id LEFT JOIN filter_details fd ON fd.fd_id = pf.fd_id WHERE pf.p_id IN (${productIds.map(() => '?').join(', ')})`, productIds);
     const filtersByProduct = new Map();
     productFilters.forEach((filter) => {
       if (!filtersByProduct.has(filter.p_id)) filtersByProduct.set(filter.p_id, []);
