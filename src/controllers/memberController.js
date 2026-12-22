@@ -10,7 +10,7 @@ const getUserData = async (uid) => {
         `SELECT cst.uid, cst.email, cst.user_name AS userName, cst.tel_no AS telNo,
                 us.status_id AS statusId, us.status_name AS statusName, us.status_code AS statusCode,
                 ug.grade_id AS gradeId, ug.grade_name AS gradeName, ug.grade_code AS gradeCode,
-                cst.blacklist_yn AS backlistYn, cst.referral_path AS referralPath,
+                cst.blacklist_yn AS blacklistYn, cst.referral_path AS referralPath,
                 cst.profile_image AS profileImage, cst.search_history_yn AS searchHistoryYn,
                 DATE_FORMAT(cst.joined_at, '%Y-%m-%d') AS joinedAt,
                 DATE_FORMAT(cst.last_login_at, '%Y-%m-%d') AS lastLoginAt,
@@ -91,7 +91,7 @@ exports.login = async (req, res) => {
     }
 
     const token = jwt.sign(
-        { sub: String(authenticatedUser.uid), adminYn: authenticatedUser.adminYn, user : user },
+        { sub: String(authenticatedUser.uid), adminYn: authenticatedUser.adminYn },
         jwtSecret,
         { expiresIn: '24h' }
     );
