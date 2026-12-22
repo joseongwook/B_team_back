@@ -172,6 +172,8 @@ exports.getProduct = async (req, res) => {
                WHERE i.image_type = 'THUMB')
       SELECT
         p.p_id AS id,
+        p.shipping_type_id AS shippingType,
+        ct.category_high_id AS parent_id,
         p.category_id,
         p.p_name AS name,
         p.brand_name AS brand,
@@ -241,87 +243,4 @@ exports.getProduct = async (req, res) => {
   }
 };
 
-
-// 상품 상세 정보 조회
-exports.getProductDetail = async (req, res) => {
-
-  // URL에서 상품 ID 가져오기
-  const { id } = req.params;
-
-  try {
-    const sql = `
-      SELECT
-        p.p_id AS id,
-        p.p_name AS name,
-        p.brand_name AS brand,
-        p.manufacturer,
-        p.p_price AS price,
-        p.p_original_price AS original_price,
-        p.p_desc AS description,
-
-        CASE
-          WHEN p.p_original_price > p.p_price
-            AND p.p_original_price > 0
-          THEN ROUND(
-            (1 - p.p_price / p.p_original_price) * 100
-          )
-          ELSE 0
-        END AS discount_rate,
-        CASE
-          WHEN s.shipping_code = 'ROCKET' THEN 1
-          ELSE 0
-        END AS rocket_delivery,
-        s.shipping_name
-      FROM products AS p
-      LEFT JOIN shipping_type AS s
-        ON p.shipping_type_id = s.shipping_type_id
-
-      WHERE p.p_id = ?
-    `;
-
-    // 상품 정보 조회
-    const [rows] = await db.query(sql, [id]);
-
-    // 해당 상품이 없는 경우
-    if (rows.length === 0) {
-      return res.status(404).json({
-        error: '상품을 찾을 수 없습니다.'
-      });
-    }
-
-    // 상품 이미지 조회
-    const imageSql = `
-      SELECT
-        img_id,
-        img_server_name,
-        img_path,
-        image_type,
-        sort_order
-      FROM product_images
-      WHERE p_id = ?
-      ORDER BY FIELD(
-        image_type,
-        'THUMB',
-        'MAIN',
-        'SUB',
-        'DETAIL'
-      ), sort_order ASC
-    `;
-
-    // 이미지 SQL 실행
-    const [images] = await db.query(imageSql, [id]);
-
-    // 상품 정보와 이미지 정보 함께 반환
-    res.json({
-      ...rows[0],
-      images: images
-    });
-
-  } catch (err) {
-    console.error('상품 상세 조회 실패:', err);
-
-    res.status(500).json({
-      error: '상품 상세 조회 실패'
-    });
-  }
-};
+exports.getProductDetail = require('./shopController').getProductDetail;
