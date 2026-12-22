@@ -84,13 +84,14 @@ exports.login = async (req, res) => {
     }
 
     await db.query('UPDATE customer SET last_login_at = NOW() WHERE uid = ?', [authenticatedUser.uid]);
+
     const user = await getUserData(authenticatedUser.uid);
     if (!user) {
         return res.status(401).json({ message: '사용자 정보를 불러오지 못했습니다.' });
     }
 
     const token = jwt.sign(
-        { sub: String(authenticatedUser.uid), adminYn: authenticatedUser.adminYn },
+        { sub: String(authenticatedUser.uid), adminYn: authenticatedUser.adminYn, user : user },
         jwtSecret,
         { expiresIn: '24h' }
     );
