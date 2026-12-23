@@ -10,7 +10,7 @@ const price = `COALESCE((
 const thumbnail = `(SELECT CONCAT(img_path, img_server_name) FROM product_images i
   WHERE i.p_id = p.p_id AND image_type = 'THUMB' ORDER BY sort_order, img_id LIMIT 1)`;
 
-const card = `p.p_id AS id, p.p_name AS name, p.brand_name AS brand,
+const card = `p.p_id AS id, p.p_name AS name, p.brand_name AS brand,p.category_id as categoryId,p.p_id AS pId,
   p.p_original_price AS originalPrice, ${price} AS price, ${thumbnail} AS image,
   p.shipping_type_id AS shippingType, p.unit_quantity, p.unit_name, p.unit_base_quantity`;
 const available = "p.del_yn = 'N' AND p.p_view_yn = 'Y' AND p.p_status = 2";
@@ -24,7 +24,7 @@ async function query(sql, ...params) {
 exports.getMyPage = async (req, res) => {
   const { uid } = req.auth;
   const [orders, frequent, recommendations] = await Promise.all([
-    query(`SELECT oi.order_item_id AS id, oi.product_name AS name, oi.quantity,
+    query(`SELECT p.p_id as pId,p.category_id as categoryId,oi.order_item_id AS id, oi.product_name AS name, oi.quantity,
              oi.item_status AS status, oi.shipping_type_id AS shippingType,
              DATE_FORMAT(o.created_at, '%Y.%m.%d') AS date,
              oi.unit_price * oi.quantity - COALESCE(oi.discount_amount, 0) AS price,
@@ -98,11 +98,5 @@ exports.getProductDetail = async (req, res) => {
              AND l.linked_p_id = p.p_id AND l.active_yn = 'Y') DESC, p.p_id LIMIT 3`,
           product.category_id, pid, pid),
   ]);
-  res.json({
-    ...product, images, info, options, reviews, recommendations,
-    original_price: product.originalPrice,
-    discount_rate: product.originalPrice > 0
-      ? Math.max(0, Math.round(100 * (1 - product.price / product.originalPrice))) : 0,
-    rocket_delivery: Number(product.shipping_code === 'ROCKET'),
-  });
+  res.json({...product, images, info, options, reviews, recommendations,original_price: product.originalPrice,discount_rate: product.originalPrice > 0? Math.max(0, Math.round(100 * (1 - product.price / product.originalPrice))) : 0,rocket_delivery: Number(product.shipping_code === 'ROCKET'),});
 };
