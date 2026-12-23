@@ -32,6 +32,7 @@ module.exports = { getCart };
 
 module.exports.addItem = async (req, res) => {
     const productId = Number(req.body?.productId);
+    const q = Number(req.body?.q||1);
     if (!Number.isInteger(productId) || productId <= 0) {
         return res.status(400).json({ message: '올바른 상품 번호가 필요합니다.' });
     }
@@ -60,13 +61,13 @@ module.exports.addItem = async (req, res) => {
                 await connection.rollback();
                 return res.status(409).json({ message: "재고 수량을 초과하여 담을 수 없습니다." });
             }
-            await connection.query('UPDATE product_cart SET quantity = quantity + 1, updated_at = CURRENT_TIMESTAMP WHERE cart_id = ? AND uid = ?', [existing[0].cart_id, req.auth.uid]);
+            await connection.query(`UPDATE product_cart SET quantity = quantity +${q}, updated_at = CURRENT_TIMESTAMP WHERE cart_id = ? AND uid = ?`, [existing[0].cart_id, req.auth.uid]);
             await connection.commit();
-            return res.json({ added: true, quantity, message: "장바구니 상품 수량을 1개 늘렸습니다." });
+            return res.json({ added: true, quantity, message: "장바구니 상품 수량을 q개 늘렸습니다." });
         }
-        await connection.query("INSERT INTO product_cart (uid, p_id, o_id, quantity, selected_yn, updated_at) VALUES (?, ?, ?, 1, 'Y', CURRENT_TIMESTAMP)", [req.auth.uid, productId, optionId]);
+        await connection.query(`INSERT INTO product_cart (uid, p_id, o_id, quantity, selected_yn, updated_at) VALUES (?, ?, ?, ${q}, 'Y', CURRENT_TIMESTAMP)`, [req.auth.uid, productId, optionId]);
         await connection.commit();
-        return res.status(201).json({ added: true, message: '장바구니에 상품 1개를 담았습니다.' });
+        return res.status(201).json({ added: true, message: '장바구니에 상품 q개를 담았습니다.' });
     } catch (error) {
         if (connection) await connection.rollback();
         console.error('장바구니 담기 실패:', error);
