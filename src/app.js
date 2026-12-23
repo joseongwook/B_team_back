@@ -14,6 +14,7 @@ const adminProductRoutes = require('./routes/adminProductRoutes');
 const adminMemberRoutes = require('./routes/adminMemberRoutes');
 const adminDashBoardRoutes = require('./routes/adminDashBoardRoutes');
 const cartRoutes = require('./routes/cartRoutes');
+const mainRoutes = require('./routes/mainRoutes')
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -38,6 +39,8 @@ app.use('/api/cart',cartRoutes);
 app.use('/api/adminProduct',adminProductRoutes);
 app.use('/api/adminMember',adminMemberRoutes);
 app.use('/api/adminDashBoard',adminDashBoardRoutes);
+
+app.use('/api/main', mainRoutes);
 
 // 서버 실행
 app.listen(PORT, () => {
