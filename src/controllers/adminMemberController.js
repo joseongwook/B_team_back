@@ -50,33 +50,30 @@ exports.getMember = async (_req, res) => {
     }
 };
 
-exports.getMemberList = async (req, res) => {
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100000, Math.max(1, parseInt(req.query.pageSize, 10) || 5));
-    const offset = (page - 1) * limit;
+const memberFilters = (query) => {
     const conditions = ['c.withdrawn_at IS NULL'];
     const params = [];
 
-    if (typeof req.query.search_text === 'string' && req.query.search_text.trim()) {
-        const keyword = `%${req.query.search_text.trim()}%`;
+    if (typeof query.search_text === 'string' && query.search_text.trim()) {
+        const keyword = `%${query.search_text.trim()}%`;
         conditions.push('(c.user_name LIKE ? OR c.email LIKE ? OR CAST(c.uid AS CHAR) LIKE ?)');
         params.push(keyword, keyword, keyword);
     }
 
-    if (typeof req.query.level === 'string' && req.query.level) {
+    if (typeof query.level === 'string' && query.level) {
         conditions.push('LOWER(ug.grade_code) = LOWER(?)');
-        params.push(req.query.level);
+        params.push(query.level);
     }
 
-    if (typeof req.query.joinPeriod === 'string' && req.query.joinPeriod) {
-        const days = Number(req.query.joinPeriod);
+    if (typeof query.joinPeriod === 'string' && query.joinPeriod) {
+        const days = Number(query.joinPeriod);
         if (Number.isInteger(days) && days > 0) {
             conditions.push('c.joined_at >= DATE_SUB(NOW(), INTERVAL ? DAY)');
             params.push(days);
         }
     }
 
-    const statuses = (Array.isArray(req.query.status) ? req.query.status : [req.query.status])
+    const statuses = (Array.isArray(query.status) ? query.status : [query.status])
         .filter((value) => value !== undefined && value !== null)
         .flatMap((value) => String(value).split(','))
         .map((value) => value.trim())
@@ -89,10 +86,18 @@ exports.getMemberList = async (req, res) => {
     }
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
-    const orderClause = req.query.sort === 'level_desc'
+    const orderClause = query.sort === 'level_desc'
         ? 'ORDER BY ug.grade_id DESC, c.uid DESC'
         : 'ORDER BY c.joined_at DESC, c.uid DESC';
 
+    return { whereClause, orderClause, params };
+};
+
+exports.getMemberList = async (req, res) => {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100000, Math.max(1, parseInt(req.query.pageSize, 10) || 5));
+    const offset = (page - 1) * limit;
+    const { whereClause, orderClause, params } = memberFilters(req.query);
     try {
         const [rows] = await db.query(
             `SELECT c.uid AS memberId,
@@ -267,19 +272,24 @@ exports.updateMemberStatuses = async (req, res) => {
             return res.status(400).json({ message: '회원 상태를 찾을 수 없습니다.' });
         }
 
+        let updatedCount = 0;
         const connection = await db.getConnection();
         try {
             await connection.beginTransaction();
             for (const uid of memberIds) {
                 const [beforeRows] = await connection.query(
-                    'SELECT status_id, grade_id, blacklist_yn FROM customer WHERE uid = ?',
+                    'SELECT status_id, grade_id, blacklist_yn FROM customer WHERE uid = ? AND withdrawn_at IS NULL FOR UPDATE',
                     [uid]
                 );
                 if (beforeRows.length === 0) continue;
                 const before = beforeRows[0];
+                const blacklist = mappedStatusCode === 'ACTIVE' ? 'N'
+                    : mappedStatusCode === 'RESTRICTED' ? 'Y' : before.blacklist_yn;
+                if (before.status_id === statusRow.status_id && before.blacklist_yn === blacklist) continue;
+                updatedCount++;
                 await connection.query(
                     'UPDATE customer SET status_id = ?, blacklist_yn = ? WHERE uid = ?',
-                    [statusRow.status_id, mappedStatusCode === 'RESTRICTED' ? 'Y' : before.blacklist_yn, uid]
+                    [statusRow.status_id, blacklist, uid]
                 );
                 await connection.query(
                     `INSERT INTO user_status_history
@@ -295,7 +305,7 @@ exports.updateMemberStatuses = async (req, res) => {
                         before.grade_id,
                         req.body.status_reason || '',
                         before.blacklist_yn,
-                        mappedStatusCode === 'RESTRICTED' ? 'Y' : before.blacklist_yn,
+                        blacklist,
                     ]
                 );
             }
@@ -307,7 +317,7 @@ exports.updateMemberStatuses = async (req, res) => {
             connection.release();
         }
 
-        return res.json({ updatedCount: memberIds.length });
+        return res.json({ updatedCount });
     } catch (error) {
         console.error('회원 상태 변경 실패', error);
         return res.status(500).json({ message: '회원 상태를 변경하지 못했습니다.' });
@@ -328,14 +338,14 @@ exports.deleteMembers = async (req, res) => {
         if (!withdrawn) {
             return res.status(500).json({ message: '탈퇴 상태 설정을 찾을 수 없습니다.' });
         }
-        await db.query(
+        const [result] = await db.query(
             `UPDATE customer
              SET withdrawn_at = NOW(),
                  status_id = ?
-             WHERE uid IN (${memberIds.map(() => '?').join(',')})`,
+             WHERE withdrawn_at IS NULL AND uid IN (${memberIds.map(() => '?').join(',')})`,
             [withdrawn.status_id, ...memberIds]
         );
-        return res.json({ deletedCount: memberIds.length });
+        return res.json({ deletedCount: result.affectedRows });
     } catch (error) {
         console.error('회원 삭제 실패', error);
         return res.status(500).json({ message: '선택한 회원을 삭제하지 못했습니다.' });
@@ -343,29 +353,8 @@ exports.deleteMembers = async (req, res) => {
 };
 
 exports.exportMembers = async (req, res) => {
-    const exportParams = { ...req.query, page: 1, pageSize: 100000 };
-    req.query = exportParams;
-
+    const { whereClause, orderClause, params } = memberFilters(req.query);
     try {
-        const conditions = ['c.withdrawn_at IS NULL'];
-        const params = [];
-        if (typeof req.query.search_text === 'string' && req.query.search_text.trim()) {
-            const keyword = `%${req.query.search_text.trim()}%`;
-            conditions.push('(c.user_name LIKE ? OR c.email LIKE ? OR CAST(c.uid AS CHAR) LIKE ?)');
-            params.push(keyword, keyword, keyword);
-        }
-        if (typeof req.query.level === 'string' && req.query.level) {
-            conditions.push('LOWER(ug.grade_code) = LOWER(?)');
-            params.push(req.query.level);
-        }
-        if (typeof req.query.joinPeriod === 'string' && req.query.joinPeriod) {
-            const days = Number(req.query.joinPeriod);
-            if (Number.isInteger(days) && days > 0) {
-                conditions.push('c.joined_at >= DATE_SUB(NOW(), INTERVAL ? DAY)');
-                params.push(days);
-            }
-        }
-
         const [rows] = await db.query(
             `SELECT c.uid AS '회원번호', c.user_name AS '회원명', c.email AS '이메일',
                     ug.grade_name AS '회원등급',
@@ -376,8 +365,8 @@ exports.exportMembers = async (req, res) => {
              FROM customer c
              INNER JOIN user_status us ON us.status_id = c.status_id
              INNER JOIN user_grade ug ON ug.grade_id = c.grade_id
-             WHERE ${conditions.join(' AND ')}
-             ORDER BY c.joined_at DESC, c.uid DESC`,
+             ${whereClause}
+             ${orderClause}`,
             params
         );
 

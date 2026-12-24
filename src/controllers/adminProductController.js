@@ -1,3 +1,6 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { lowStockSql } = require('./adminStock');
 const db = require('../config/db');
 
 exports.getCategories = async (_req, res) => {
@@ -58,37 +61,36 @@ exports.getProduct = async (req, res) => {
 
     const [productCount] = await db.query("select count(*) as count from products where del_yn = 'N'");
     const [normalCount] = await db.query("select count(*) as count from products where p_view_yn = 'Y' and p_status = '2' and del_yn = 'N'");
-    const [hiddenCount] = await db.query("select count(*) as count from products where p_view_yn = 'N' or p_status = '3' and del_yn = 'N'");
-    const [lowStock] = await db.query("select p.p_id,p.p_name,sum(po.stock_qty) as stockQty,p.low_stock_threshold  from products p inner join product_option po on p.p_id = po.p_id where del_yn = 'N' group by po.p_id having sum(po.stock_qty) < 10 and sum(po.stock_qty) > 0");
+    const [hiddenCount] = await db.query("select count(*) as count from products where (p_view_yn = 'N' or p_status = '3') and del_yn = 'N'");
+    const [lowStock] = await db.query(lowStockSql);
 
     const [category] = await db.query("select category_id,category_name from category where active_yn = 'Y' and category_depth = 1");
-    const [initListData] = await db.query("select case when t.img_path like 'http%' then concat(t.img_path,t.img_server_name) else concat('http://localhost:5000',t.img_path,t.img_server_name) end as image,p.p_id,p.p_name,p.brand_name,c.category_name as category_name,(select c.category_name from category c2 where c.category_high_id  = c2.category_id) as high_category_name,(select sum(stock_qty) from product_option po where po.p_id = p.p_id group by p_id) qty,(select ps_name from product_status ps where p.p_status = ps.ps_id) as status,COALESCE((SELECT pd.discount_price FROM product_discount pd WHERE pd.p_id = p.p_id AND pd.active_yn = 'Y' AND pd.start_at <= NOW() AND pd.end_at > NOW() AND pd.discount_type IN ('SPECIAL', 'SALE') ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 WHEN 'SALE' THEN 2 END, pd.start_at DESC, pd.discount_id DESC LIMIT 1),p.p_price) AS price from products p inner join product_images t on t.p_id = p.p_id and t.image_type = 'THUMB' inner join category c on p.category_id = c.category_id where p.del_yn = 'N' and c.active_yn = 'Y' order by p.p_id DESC limit 1,5");
+    const { ListData, pagination } = await fetchProductList({});
 
     const data = {
         productCount: productCount,
         normalCount: normalCount,
         hiddenCount: hiddenCount,
-        lowStock: lowStock,
-        listData: initListData,
-        category: category,
-        pagination: {
-            totalCount: initListData.totalCount,
-            page: 1,
-            limit: 5,
-            totalPage: Math.ceil(initListData.totalCount / 5),
-        }
+        lowStock: [{ count: lowStock.length }],
+        listData: ListData,
+        category,
+        pagination,
     }
     res.json(data);
 }
 
 exports.getProductList = async (req, res) => {
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    res.json(await fetchProductList(req.query));
+};
+
+const fetchProductList = async (query) => {
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
     const limit = 5;
     const offset = (page - 1) * limit;
     const conditions = ["p.del_yn = 'N'", "c.active_yn = 'Y'"];
     const params = [];
     const priceExpression = "COALESCE((SELECT pd.discount_price FROM product_discount pd WHERE pd.p_id = p.p_id AND pd.active_yn = 'Y' AND pd.start_at <= NOW() AND pd.end_at > NOW() AND pd.discount_type IN ('SPECIAL', 'SALE') ORDER BY CASE pd.discount_type WHEN 'SPECIAL' THEN 1 WHEN 'SALE' THEN 2 END, pd.start_at DESC, pd.discount_id DESC LIMIT 1), p.p_price)";
-    if (req.query.category) {
+    if (query.category) {
         conditions.push(`(
             c.category_id = ?
             OR c.category_high_id = ?
@@ -98,16 +100,16 @@ exports.getProductList = async (req, res) => {
                 WHERE child.category_high_id = ?
             )
         )`);
-        params.push(req.query.category, req.query.category, req.query.category);
+        params.push(query.category, query.category, query.category);
     }
 
-    if (typeof req.query.search_text === 'string' && req.query.search_text.trim()) {
-        const keyword = `%${req.query.search_text.trim()}%`;
+    if (typeof query.search_text === 'string' && query.search_text.trim()) {
+        const keyword = `%${query.search_text.trim()}%`;
         conditions.push("(p.p_name LIKE ? OR p.brand_name LIKE ? OR c.category_name LIKE ? OR p.p_code LIKE ? OR CAST(p.p_id AS CHAR) LIKE ?)");
         params.push(keyword, keyword, keyword, keyword, keyword);
     }
 
-    const statuses = (Array.isArray(req.query.status) ? req.query.status : [req.query.status])
+    const statuses = (Array.isArray(query.status) ? query.status : [query.status])
         .filter((status) => status !== undefined && status !== null)
         .flatMap((status) => String(status).split(','))
         .map((status) => status.trim())
@@ -118,20 +120,20 @@ exports.getProductList = async (req, res) => {
         params.push(...statuses);
     }
 
-    if (req.query.price_min !== undefined && req.query.price_min !== '') {
+    if (query.price_min !== undefined && query.price_min !== '') {
         conditions.push(`${priceExpression} >= ?`);
-        params.push(req.query.price_min);
+        params.push(query.price_min);
     }
 
-    if (req.query.price_max !== undefined && req.query.price_max !== '') {
+    if (query.price_max !== undefined && query.price_max !== '') {
         conditions.push(`${priceExpression} <= ?`);
-        params.push(req.query.price_max);
+        params.push(query.price_max);
     }
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
     const fromClause = "FROM products p INNER JOIN product_images t ON t.p_id = p.p_id AND t.image_type = 'THUMB' INNER JOIN category c ON p.category_id = c.category_id";
     const [ListData] = await db.query(
-        `SELECT CASE WHEN t.img_path LIKE 'http%' THEN CONCAT(t.img_path, t.img_server_name) ELSE CONCAT('http://localhost:5000', t.img_path, t.img_server_name) END AS image, p.p_id, p.p_name, p.brand_name, (SELECT c2.category_name FROM category c2 WHERE c.category_high_id = c2.category_id) AS high_category_name, c.category_name AS category_name, (SELECT SUM(stock_qty) FROM product_option po WHERE po.p_id = p.p_id GROUP BY p_id) qty, (SELECT ps_name FROM product_status ps WHERE p.p_status = ps.ps_id) AS status, ${priceExpression} AS price ${fromClause} ${whereClause} ORDER BY p.p_id DESC LIMIT ? OFFSET ?`,
+        `SELECT CASE WHEN t.img_path LIKE 'http%' THEN CONCAT(t.img_path, t.img_server_name) ELSE CONCAT('http://localhost:5000', t.img_path, t.img_server_name) END AS image, p.p_id, p.p_name, p.brand_name, (SELECT c2.category_name FROM category c2 WHERE c.category_high_id = c2.category_id) AS high_category_name, c.category_name AS category_name, COALESCE((SELECT SUM(stock_qty) FROM product_option po WHERE po.p_id = p.p_id AND po.active_yn = 'Y'), 0) qty, (SELECT ps_name FROM product_status ps WHERE p.p_status = ps.ps_id) AS status, ${priceExpression} AS price ${fromClause} ${whereClause} ORDER BY p.p_id DESC LIMIT ? OFFSET ?`,
         [...params, limit, offset]
     );
 
@@ -150,8 +152,8 @@ exports.getProductList = async (req, res) => {
             totalPage: Math.ceil(totalCount / limit),
         }
     }
-    res.json(data);
-}
+    return data;
+};
 
 exports.getProductDetail = async (req, res) => {
     const productId = Number(req.params.p_id);
@@ -556,9 +558,9 @@ const saveProductFilters = async (connection, categoryId, productId, filters) =>
     }
 };
 
-const saveUpdatedProductOptions = async (connection, productId, options, stockQty, productCode) => {
+const saveProductOptions = async (connection, productId, options, stockQty, productCode) => {
     const [existingOptions] = await connection.query(
-        'SELECT o_id, sku_code FROM product_option WHERE p_id = ? FOR UPDATE',
+        'SELECT o_id, sku_code, unit_quantity FROM product_option WHERE p_id = ? FOR UPDATE',
         [productId]
     );
     const usedOptionIds = new Set();
@@ -596,6 +598,7 @@ const saveUpdatedProductOptions = async (connection, productId, options, stockQt
             toNullableNumber(option.priceDelta) ?? 0,
             toNullableNumber(option.stockQty) ?? 0,
             index,
+            option.unitQuantity === undefined ? existingOption?.unit_quantity ?? null : toNullableNumber(option.unitQuantity),
             option.isDefault ? 'Y' : 'N',
         ];
 
@@ -605,7 +608,7 @@ const saveUpdatedProductOptions = async (connection, productId, options, stockQt
             await connection.query(
                 `UPDATE product_option
                  SET o_name = ?, sku_code = ?, price_delta = ?, stock_qty = ?,
-                     active_yn = 'Y', sort_order = ?, unit_quantity = NULL, is_default = ?
+                     active_yn = 'Y', sort_order = ?, unit_quantity = ?, is_default = ?
                  WHERE p_id = ? AND o_id = ?`,
                 [...values, productId, optionId]
             );
@@ -614,7 +617,7 @@ const saveUpdatedProductOptions = async (connection, productId, options, stockQt
                 `INSERT INTO product_option (
                     p_id, o_name, sku_code, price_delta, stock_qty,
                     active_yn, sort_order, unit_quantity, is_default
-                ) VALUES (?, ?, ?, ?, ?, 'Y', ?, NULL, ?)`,
+                ) VALUES (?, ?, ?, ?, ?, 'Y', ?, ?, ?)`,
                 [productId, ...values]
             );
         }
@@ -677,44 +680,133 @@ const saveUpdatedProductOptions = async (connection, productId, options, stockQt
     }
 };
 
-exports.createProduct = async (req, res) => {
+const parseProductPayload = (raw) => {
+    const payload = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new SyntaxError('Invalid product payload');
+    }
+    return payload;
+};
+
+const validateProduct = (payload, pCode, files, retainedImages = []) => {
+    if (payload.saveMode === 'DRAFT') return null;
+    const originalPrice = toNullableNumber(payload.originalPrice);
+    const sellingPrice = toNullableNumber(payload.sellingPrice);
+    const categoryId = toNullableNumber(payload.categoryId);
+    const stockQty = toNullableNumber(payload.stockQty);
+    const requiredErrors = [];
+    if (!toNullableText(payload.productName)) requiredErrors.push('상품명');
+    if (!pCode) requiredErrors.push('상품번호');
+    if (!categoryId) requiredErrors.push('카테고리');
+    if (originalPrice === null || originalPrice < 0) requiredErrors.push('정가');
+    if (sellingPrice === null || sellingPrice < 0) requiredErrors.push('판매가');
+    if (stockQty === null || !Number.isInteger(stockQty) || stockQty < 0) requiredErrors.push('재고');
+    if (!toNullableText(payload.shippingAddress)) requiredErrors.push('배송지');
+    if (!toNullableText(payload.returnAddress)) requiredErrors.push('반품주소');
+    const hasThumb = retainedImages.some((image) => image.imageType === 'THUMB') || files?.thumb?.length;
+    const hasDetail = retainedImages.some((image) => image.imageType === 'DETAIL') || files?.detail?.length;
+    if (!hasThumb) requiredErrors.push('썸네일 이미지');
+    if (!hasDetail) requiredErrors.push('상세 이미지');
+    if (requiredErrors.length > 0) {
+        const message = `필수 항목을 확인해 주세요: ${requiredErrors.join(', ')}`;
+        return {
+            message,
+            error: {
+                code: 'REQUIRED_PRODUCT_FIELDS',
+                title: '필수 상품 정보가 입력되지 않았습니다.',
+                cause: message,
+                action: '표시된 필수 항목을 입력한 뒤 다시 저장해 주세요.',
+            },
+        };
+    }
+    return null;
+};
+
+const productFields = (payload, code, statusId, updating = false) => {
+    const fields = {
+        p_code: code,
+        p_name: toNullableText(payload.productName),
+        category_id: toNullableNumber(payload.categoryId),
+        brand_name: toNullableText(payload.brandName),
+        manufacturer: toNullableText(payload.manufacturer),
+        p_status: statusId,
+        p_view_yn: payload.saveMode !== 'DRAFT' && payload.viewYn === 'Y' ? 'Y' : 'N',
+        p_original_price: toNullableNumber(payload.originalPrice),
+        p_price: toNullableNumber(payload.sellingPrice),
+        p_address: toNullableText(payload.shippingAddress),
+        return_address: toNullableText(payload.returnAddress),
+        rocket_growth_yn: payload.rocketGrowthYn === 'Y' ? 'Y' : 'N',
+    };
+    const optional = [
+        ['shippingTypeId', 'shipping_type_id', toNullableNumber],
+        ['shippingFee', 'shipping_fee', toNullableNumber, 0],
+        ['freeShippingMin', 'free_shipping_min', toNullableNumber],
+        ['lowStockThreshold', 'low_stock_threshold', toNullableNumber, 10],
+        ['unitQuantity', 'unit_quantity', toNullableNumber],
+        ['unitName', 'unit_name', toNullableText],
+        ['unitBaseQuantity', 'unit_base_quantity', toNullableNumber],
+        ['sellingPoint', 'selling_point', toNullableText],
+        ['returnPolicy', 'return_policy', toNullableText],
+        ['deliveryGuide', 'delivery_guide', toNullableText],
+    ];
+    for (const [key, column, convert, fallback = null] of optional) {
+        if (!updating || Object.hasOwn(payload, key)) fields[column] = convert(payload[key]) ?? fallback;
+    }
+    return fields;
+};
+
+const removeFile = async (filename) => {
+    try {
+        await fs.unlink(filename);
+    } catch (error) {
+        if (error.code !== 'ENOENT') console.error('상품 이미지 정리 실패', error);
+    }
+};
+
+const withUploadCleanup = (save) => async (req, res) => {
+    let committed = false;
+    try {
+        return await save(req, res, async (connection) => {
+            await connection.commit();
+            committed = true;
+        });
+    } finally {
+        if (!committed) {
+            for (const file of Object.values(req.files ?? {}).flat()) {
+                if (file.path) await removeFile(file.path);
+            }
+        }
+    }
+};
+
+const removeUnusedImages = async (connection, images) => {
+    for (const { img_path: directory, img_server_name: name } of images) {
+        // 이 서버에서 업로드한 파일만 정리한다.
+        if (!/^\/public\/images\/product\/(thumb|main|sub|detail)\/$/.test(directory)
+            || !/^\d+-\d+\.[a-z0-9]+$/i.test(name)) continue;
+        try {
+            const [refs] = await connection.query(
+                'SELECT 1 FROM product_images WHERE img_path = ? AND img_server_name = ? LIMIT 1',
+                [directory, name]
+            );
+            if (!refs.length) await removeFile(path.join(__dirname, '../..', directory, name));
+        } catch (error) {
+            console.error('상품 이미지 참조 확인 실패', error);
+        }
+    }
+};
+
+exports.createProduct = withUploadCleanup(async (req, res, commit) => {
     const connection = await db.getConnection();
 
     try {
-        const payload = JSON.parse(req.body.payload || '{}');
+        const payload = parseProductPayload(req.body?.payload);
         const isDraft = payload.saveMode === 'DRAFT';
         const pCode = toNullableText(payload.pCode) || `P-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
-        const originalPrice = toNullableNumber(payload.originalPrice);
-        const sellingPrice = toNullableNumber(payload.sellingPrice);
         const stockQty = toNullableNumber(payload.stockQty);
-        const categoryId = toNullableNumber(payload.categoryId);
-
-        if (!isDraft) {
-            const requiredErrors = [];
-            if (!toNullableText(payload.productName)) requiredErrors.push('상품명');
-            if (!pCode) requiredErrors.push('상품번호');
-            if (!categoryId) requiredErrors.push('카테고리');
-            if (originalPrice === null || originalPrice < 0) requiredErrors.push('정가');
-            if (sellingPrice === null || sellingPrice < 0) requiredErrors.push('판매가');
-            if (stockQty === null || !Number.isInteger(stockQty) || stockQty < 0) requiredErrors.push('재고');
-            if (!toNullableText(payload.shippingAddress)) requiredErrors.push('배송지');
-            if (!toNullableText(payload.returnAddress)) requiredErrors.push('반품주소');
-            if (!req.files?.thumb) requiredErrors.push('썸네일 이미지');
-            if (!req.files?.detail?.length) requiredErrors.push('상세 이미지');
-            if (requiredErrors.length > 0) {
-                const message = `필수 항목을 확인해 주세요: ${requiredErrors.join(', ')}`;
-                return res.status(400).json({
-                    message,
-                    error: {
-                        code: 'REQUIRED_PRODUCT_FIELDS',
-                        title: '필수 상품 정보가 입력되지 않았습니다.',
-                        cause: message,
-                        action: '표시된 필수 항목을 입력한 뒤 다시 저장해 주세요.',
-                    },
-                });
-            }
-        }
+        const invalid = validateProduct(payload, pCode, req.files);
+        if (invalid) return res.status(400).json(invalid);
 
         await connection.beginTransaction();
 
@@ -732,38 +824,11 @@ exports.createProduct = async (req, res) => {
             statusId = draftStatusRows[0]?.ps_id;
         }
 
+        const fields = productFields(payload, pCode, statusId);
         const [result] = await connection.query(
-            `INSERT INTO products (
-                p_code, p_name, category_id, brand_name, manufacturer, p_status, p_view_yn,
-                shipping_type_id, p_original_price, p_price, p_address, del_yn,
-                return_address, shipping_fee, free_shipping_min, rocket_growth_yn,
-                low_stock_threshold, unit_quantity, unit_name, unit_base_quantity,
-                selling_point, return_policy, delivery_guide
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'N', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                pCode,
-                toNullableText(payload.productName),
-                categoryId,
-                toNullableText(payload.brandName),
-                toNullableText(payload.manufacturer),
-                statusId,
-                isDraft ? 'N' : (payload.viewYn === 'Y' ? 'Y' : 'N'),
-                toNullableNumber(payload.shippingTypeId),
-                originalPrice,
-                sellingPrice,
-                toNullableText(payload.shippingAddress),
-                toNullableText(payload.returnAddress),
-                toNullableNumber(payload.shippingFee) ?? 0,
-                toNullableNumber(payload.freeShippingMin),
-                payload.rocketGrowthYn === 'Y' ? 'Y' : 'N',
-                toNullableNumber(payload.lowStockThreshold) ?? 10,
-                toNullableNumber(payload.unitQuantity),
-                toNullableText(payload.unitName),
-                toNullableNumber(payload.unitBaseQuantity),
-                toNullableText(payload.sellingPoint),
-                toNullableText(payload.returnPolicy),
-                toNullableText(payload.deliveryGuide),
-            ]
+            `INSERT INTO products (${Object.keys(fields).join(', ')}, del_yn)
+             VALUES (${Object.keys(fields).map(() => '?').join(', ')}, 'N')`,
+            Object.values(fields)
         );
 
         const pId = result.insertId;
@@ -795,53 +860,7 @@ exports.createProduct = async (req, res) => {
         }
 
         const options = Array.isArray(payload.options) ? payload.options : [];
-        for (let index = 0; index < options.length; index += 1) {
-            const option = options[index];
-            if (option.type === 'DIRECT') {
-                await connection.query(
-                    `INSERT INTO product_option (
-                        p_id, o_name, sku_code, price_delta, stock_qty,
-                        active_yn, sort_order, unit_quantity, is_default
-                    ) VALUES (?, ?, ?, ?, ?, 'Y', ?, NULL, ?)`,
-                    [
-                        pId,
-                        toNullableText(option.optionName),
-                        toNullableText(option.skuCode),
-                        toNullableNumber(option.priceDelta) ?? 0,
-                        toNullableNumber(option.stockQty) ?? 0,
-                        index,
-                        option.isDefault ? 'Y' : 'N',
-                    ]
-                );
-            } else if (option.type === 'LINKED') {
-                const linkedProductId = toNullableNumber(option.linkedProductId);
-                if (linkedProductId === pId) {
-                    const error = new Error('상품을 자기 자신의 연결 옵션으로 추가할 수 없습니다.');
-                    error.statusCode = 400;
-                    error.code = 'PRODUCT_CANNOT_LINK_TO_SELF';
-                    throw error;
-                }
-                if (linkedProductId) {
-                    await connection.query(
-                        `INSERT INTO product_option_link (
-                            p_id, linked_p_id, linked_o_id, option_label, sort_order, active_yn
-                        ) VALUES (?, ?, NULL, ?, ?, 'Y')`,
-                        [pId, linkedProductId, toNullableText(option.optionName), index]
-                    );
-                }
-            }
-        }
-
-        const hasDirectOption = options.some((option) => option.type === 'DIRECT');
-        if (!hasDirectOption && stockQty !== null) {
-            await connection.query(
-                `INSERT INTO product_option (
-                    p_id, o_name, sku_code, price_delta, stock_qty,
-                    active_yn, sort_order, unit_quantity, is_default
-                ) VALUES (?, '기본 옵션', ?, 0, ?, 'Y', 0, NULL, 'Y')`,
-                [pId, `SKU-${pCode}`, stockQty]
-            );
-        }
+        await saveProductOptions(connection, pId, options, stockQty, pCode);
 
         const discounts = [
             ['SALE', payload.normalDiscount, payload.normalStartAt, payload.normalEndAt, payload.normalSaleActive],
@@ -870,9 +889,9 @@ exports.createProduct = async (req, res) => {
         }
 
         const filters = Array.isArray(payload.filters) ? payload.filters : [];
-        await saveProductFilters(connection, categoryId, pId, filters);
+        await saveProductFilters(connection, fields.category_id, pId, filters);
 
-        await connection.commit();
+        await commit(connection);
         return res.status(isDraft ? 201 : 200).json({
             message: isDraft ? '상품이 임시저장되었습니다.' : '상품이 등록되었습니다.',
             p_id: pId,
@@ -885,9 +904,9 @@ exports.createProduct = async (req, res) => {
     } finally {
         connection.release();
     }
-};
+});
 
-exports.updateProduct = async (req, res) => {
+exports.updateProduct = withUploadCleanup(async (req, res, commit) => {
     const productId = Number(req.params.p_id);
     if (!Number.isInteger(productId) || productId <= 0) {
         return res.status(400).json({ message: '올바른 상품번호가 필요합니다.' });
@@ -895,7 +914,7 @@ exports.updateProduct = async (req, res) => {
 
     let payload;
     try {
-        payload = JSON.parse(req.body.payload || '{}');
+        payload = parseProductPayload(req.body?.payload);
     } catch (error) {
         return res.status(400).json({ message: '상품 데이터 형식이 올바르지 않습니다.' });
     }
@@ -911,39 +930,11 @@ exports.updateProduct = async (req, res) => {
         }
 
         const isDraft = payload.saveMode === 'DRAFT';
-        const originalPrice = toNullableNumber(payload.originalPrice);
-        const sellingPrice = toNullableNumber(payload.sellingPrice);
-        const categoryId = toNullableNumber(payload.categoryId);
+        const pCode = toNullableText(payload.pCode) || currentRows[0].p_code;
         const stockQty = toNullableNumber(payload.stockQty);
         const retainedImages = Array.isArray(payload.existingImages) ? payload.existingImages : [];
-
-        if (!isDraft) {
-            const requiredErrors = [];
-            if (!toNullableText(payload.productName)) requiredErrors.push('상품명');
-            if (!toNullableText(payload.pCode) && !currentRows[0].p_code) requiredErrors.push('상품번호');
-            if (!categoryId) requiredErrors.push('카테고리');
-            if (originalPrice === null || originalPrice < 0) requiredErrors.push('정가');
-            if (sellingPrice === null || sellingPrice < 0) requiredErrors.push('판매가');
-            if (stockQty === null || !Number.isInteger(stockQty) || stockQty < 0) requiredErrors.push('재고');
-            if (!toNullableText(payload.shippingAddress)) requiredErrors.push('배송지');
-            if (!toNullableText(payload.returnAddress)) requiredErrors.push('반품주소');
-            const hasThumb = retainedImages.some((image) => image.imageType === 'THUMB') || req.files?.thumb?.length;
-            const hasDetail = retainedImages.some((image) => image.imageType === 'DETAIL') || req.files?.detail?.length;
-            if (!hasThumb) requiredErrors.push('썸네일 이미지');
-            if (!hasDetail) requiredErrors.push('상세 이미지');
-            if (requiredErrors.length > 0) {
-                const message = `필수 항목을 확인해 주세요: ${requiredErrors.join(', ')}`;
-                return res.status(400).json({
-                    message,
-                    error: {
-                        code: 'REQUIRED_PRODUCT_FIELDS',
-                        title: '필수 상품 정보가 입력되지 않았습니다.',
-                        cause: message,
-                        action: '표시된 필수 항목을 입력한 뒤 다시 저장해 주세요.',
-                    },
-                });
-            }
-        }
+        const invalid = validateProduct(payload, pCode, req.files, retainedImages);
+        if (invalid) return res.status(400).json(invalid);
 
         await connection.beginTransaction();
         const statusCode = isDraft ? 'DRAFT' : (toNullableText(payload.statusCode) || 'ON_SALE');
@@ -956,33 +947,21 @@ exports.updateProduct = async (req, res) => {
             return res.status(400).json({ message: '선택한 판매 상태를 찾을 수 없습니다.' });
         }
 
+        const fields = productFields(payload, pCode, statusRows[0].ps_id, true);
         await connection.query(
-            `UPDATE products SET
-                p_code = ?, p_name = ?, category_id = ?, brand_name = ?, manufacturer = ?,
-                p_status = ?, p_view_yn = ?, p_original_price = ?, p_price = ?,
-                p_address = ?, return_address = ?, rocket_growth_yn = ?,
-                last_update_date = NOW()
-             WHERE p_id = ?`,
-            [
-                toNullableText(payload.pCode) || currentRows[0].p_code,
-                toNullableText(payload.productName),
-                categoryId,
-                toNullableText(payload.brandName),
-                toNullableText(payload.manufacturer),
-                statusRows[0].ps_id,
-                isDraft ? 'N' : (payload.viewYn === 'Y' ? 'Y' : 'N'),
-                originalPrice,
-                sellingPrice,
-                toNullableText(payload.shippingAddress),
-                toNullableText(payload.returnAddress),
-                payload.rocketGrowthYn === 'Y' ? 'Y' : 'N',
-                productId,
-            ]
+            `UPDATE products SET ${Object.keys(fields).map(key => key + ' = ?').join(', ')},
+                last_update_date = NOW() WHERE p_id = ?`,
+            [...Object.values(fields), productId]
         );
 
         const imageIds = retainedImages
             .map((image) => Number(image.imgId))
             .filter((id) => Number.isInteger(id) && id > 0);
+        const [previousImages] = await connection.query(
+            'SELECT img_id, img_path, img_server_name FROM product_images WHERE p_id = ? FOR UPDATE',
+            [productId]
+        );
+        const removedImages = previousImages.filter(image => !imageIds.includes(Number(image.img_id)));
         if (imageIds.length > 0) {
             const placeholders = imageIds.map(() => '?').join(', ');
             await connection.query(
@@ -1028,12 +1007,12 @@ exports.updateProduct = async (req, res) => {
         }
 
         const options = Array.isArray(payload.options) ? payload.options : [];
-        await saveUpdatedProductOptions(
+        await saveProductOptions(
             connection,
             productId,
             options,
             stockQty,
-            toNullableText(payload.pCode) || currentRows[0].p_code
+            pCode
         );
 
         await connection.query('DELETE FROM product_discount WHERE p_id = ?', [productId]);
@@ -1066,13 +1045,14 @@ exports.updateProduct = async (req, res) => {
 
         await connection.query('DELETE FROM product_filter WHERE p_id = ?', [productId]);
         const filters = Array.isArray(payload.filters) ? payload.filters : [];
-        await saveProductFilters(connection, categoryId, productId, filters);
+        await saveProductFilters(connection, fields.category_id, productId, filters);
 
-        await connection.commit();
+        await commit(connection);
+        await removeUnusedImages(connection, removedImages);
         return res.json({
             message: isDraft ? '상품 수정 내용이 임시저장되었습니다.' : '상품 정보가 수정되었습니다.',
             p_id: productId,
-            p_code: toNullableText(payload.pCode) || currentRows[0].p_code,
+            p_code: pCode,
         });
     } catch (error) {
         await connection.rollback();
@@ -1081,4 +1061,4 @@ exports.updateProduct = async (req, res) => {
     } finally {
         connection.release();
     }
-};
+});

@@ -1,0 +1,282 @@
+{
+  "live": true,
+  "passed": 68,
+  "failed": 0,
+  "observations": {
+    "productCount": 1655
+  },
+  "results": [
+    {
+      "name": "initial product pagination is numeric",
+      "pass": true
+    },
+    {
+      "name": "initial product list matches first search page",
+      "pass": true
+    },
+    {
+      "name": "live admin read APIs and filter combinations",
+      "pass": true
+    },
+    {
+      "name": "invalid product detail",
+      "pass": true
+    },
+    {
+      "name": "invalid category filter",
+      "pass": true
+    },
+    {
+      "name": "empty product delete",
+      "pass": true
+    },
+    {
+      "name": "empty product bulk update",
+      "pass": true
+    },
+    {
+      "name": "invalid product status",
+      "pass": true
+    },
+    {
+      "name": "invalid member detail",
+      "pass": true
+    },
+    {
+      "name": "empty member delete",
+      "pass": true
+    },
+    {
+      "name": "empty member update",
+      "pass": true
+    },
+    {
+      "name": "invalid member status",
+      "pass": true
+    },
+    {
+      "name": "malformed product create payload",
+      "pass": true
+    },
+    {
+      "name": "malformed product update payload",
+      "pass": true
+    },
+    {
+      "name": "missing required product fields",
+      "pass": true
+    },
+    {
+      "name": "bulk product status commits",
+      "pass": true
+    },
+    {
+      "name": "missing bulk product rolls back",
+      "pass": true
+    },
+    {
+      "name": "create transaction rolls back DB errors",
+      "pass": true
+    },
+    {
+      "name": "product update persists all editable fields",
+      "pass": true
+    },
+    {
+      "name": "member update reports zero for nonexistent members",
+      "pass": true
+    },
+    {
+      "name": "member deletion reports actual affected count",
+      "pass": true
+    },
+    {
+      "name": "member CSV preserves selected status filter",
+      "pass": true
+    },
+    {
+      "name": "restricted member restored to normal clears blacklist",
+      "pass": true
+    },
+    {
+      "name": "non-draft create succeeds and commits",
+      "pass": true
+    },
+    {
+      "name": "product delete reports missing record",
+      "pass": true
+    },
+    {
+      "name": "linked option creation preserves selected linked option ID",
+      "pass": true
+    },
+    {
+      "name": "option unit quantity preserved, edited or cleared",
+      "pass": true
+    },
+    {
+      "name": "cleanup only failed uploads and unreferenced local images after commit",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product search",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product search",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated categories",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user categories",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated category filters",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user category filters",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product create",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product create",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product update",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product update",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member search",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member search",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member export",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member export",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated dashboard",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user dashboard",
+      "pass": true
+    },
+    {
+      "name": "HTTP stale admin token for uid 2",
+      "pass": true
+    },
+    {
+      "name": "HTTP stale admin token for uid 3",
+      "pass": true
+    },
+    {
+      "name": "HTTP administrator valid invalid-input response",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body member delete returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body member update returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body product update returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body product create returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP unsupported image returns structured 400",
+      "pass": true
+    }
+  ]
+}
