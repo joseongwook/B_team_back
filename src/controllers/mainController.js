@@ -94,7 +94,7 @@ exports.getReorderItems = async (req, res) => {
         COALESCE(rv.rating, 0) AS rating,
         COALESCE(rv.review_count, 0) AS review_count,
         COALESCE(pd.discount_price, p.p_price) AS price,
-        CASE WHEN p.shipping_type_id = 1 THEN 1 ELSE 0 END AS rocket_delivery
+        p.shipping_type_id AS rocket_delivery
       FROM products p
       INNER JOIN category_tree ct
         ON p.category_id = ct.category_id
@@ -216,7 +216,7 @@ exports.getSaleItems = async (req, res) => {
         END AS discount_rate,
         COALESCE(rv.rating, 0) AS rating,
         COALESCE(rv.review_count, 0) AS review_count,
-        CASE WHEN p.shipping_type_id = 1 THEN 'ROCKET' ELSE 'NORMAL' END AS shippingType
+        p.shipping_type_id AS shippingType
       FROM products p
       INNER JOIN category_tree ct
         ON p.category_id = ct.category_id
