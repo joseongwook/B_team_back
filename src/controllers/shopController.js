@@ -23,6 +23,10 @@ async function query(sql, ...params) {
 
 exports.getMyPage = async (req, res) => {
   const { uid } = req.auth;
+  const page = Number(req.query.page);
+  const section = req.query.section;
+  const offset = Number.isSafeInteger(page) && page > 0 && page <= 100000 ? (page - 1) * 12 : 0;
+  const limit = (name, preview) => section === name ? '13 OFFSET ' + offset : String(preview);
   const [orders, frequent, recommendations] = await Promise.all([
     query(`SELECT p.p_id as pId,p.category_id as categoryId,oi.order_item_id AS id, oi.product_name AS name, oi.quantity,
              oi.item_status AS status, oi.shipping_type_id AS shippingType,
@@ -31,13 +35,13 @@ exports.getMyPage = async (req, res) => {
              COALESCE(${thumbnail}, oi.thumbnail_url) AS image
            FROM product_order o JOIN order_item oi USING (order_id)
            LEFT JOIN products p ON p.p_id = oi.p_id
-           WHERE o.uid = ? ORDER BY o.created_at DESC, oi.order_item_id DESC LIMIT 4`, uid),
+           WHERE o.uid = ? ORDER BY o.created_at DESC, oi.order_item_id DESC LIMIT ${limit('orders', 4)}`, uid),
     query(`SELECT ${card}, history.times AS count
            FROM (SELECT oi.p_id, COUNT(DISTINCT o.order_id) AS times, MAX(o.created_at) AS latest
                  FROM product_order o JOIN order_item oi USING (order_id)
                  WHERE o.uid = ? AND ${purchased} GROUP BY oi.p_id) history
            JOIN products p ON p.p_id = history.p_id
-           WHERE ${available} ORDER BY history.times DESC, history.latest DESC, p.p_id LIMIT 3`, uid),
+           WHERE ${available} ORDER BY history.times DESC, history.latest DESC, p.p_id LIMIT ${limit('frequent', 3)}`, uid),
     query(`WITH history AS (
              SELECT oi.p_id, pr.category_id FROM product_order o
              JOIN order_item oi USING (order_id) JOIN products pr ON pr.p_id = oi.p_id
@@ -52,7 +56,7 @@ exports.getMyPage = async (req, res) => {
            LEFT JOIN (SELECT category_id, COUNT(*) AS times FROM history GROUP BY category_id) h
              ON h.category_id = p.category_id
            WHERE ${available} AND NOT EXISTS (SELECT 1 FROM history WHERE p_id = p.p_id)
-           ORDER BY h.times DESC, r.rating DESC, r.reviews DESC, p.p_id LIMIT 3`, uid),
+           ORDER BY h.times DESC, r.rating DESC, r.reviews DESC, p.p_id LIMIT ${limit('recommendations', 3)}`, uid),
   ]);
   res.json({ orders, frequent, recommendations });
 };
@@ -65,7 +69,7 @@ exports.getProductDetail = async (req, res) => {
     return res.status(400).json({ message: '올바른 상품 번호가 필요합니다.' });
   }
   const [product] = await query(`
-    SELECT ${card}, p.category_id, p.manufacturer, p.p_desc AS description,
+    SELECT ${card}, p.p_status AS saleStatus, p.category_id, p.manufacturer, p.p_desc AS description,
            p.seller_name, p.delivery_guide, p.return_policy, s.shipping_name, s.shipping_code
     FROM products p JOIN category c ON c.category_id = p.category_id
     LEFT JOIN shipping_type s ON s.shipping_type_id = p.shipping_type_id
