@@ -1,0 +1,275 @@
+{
+  "live": true,
+  "passed": 55,
+  "failed": 9,
+  "observations": {
+    "productCount": 1654
+  },
+  "results": [
+    {
+      "name": "initial product pagination is numeric",
+      "pass": false,
+      "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'undefined'\n- 'number'\n"
+    },
+    {
+      "name": "initial product list matches first search page",
+      "pass": false,
+      "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n-   1741,\n    1739,\n    1738,\n    1737,\n    1736,\n+   1735\n  ]\n"
+    },
+    {
+      "name": "live admin read APIs and filter combinations",
+      "pass": true
+    },
+    {
+      "name": "invalid product detail",
+      "pass": true
+    },
+    {
+      "name": "invalid category filter",
+      "pass": true
+    },
+    {
+      "name": "empty product delete",
+      "pass": true
+    },
+    {
+      "name": "empty product bulk update",
+      "pass": true
+    },
+    {
+      "name": "invalid product status",
+      "pass": true
+    },
+    {
+      "name": "invalid member detail",
+      "pass": true
+    },
+    {
+      "name": "empty member delete",
+      "pass": true
+    },
+    {
+      "name": "empty member update",
+      "pass": true
+    },
+    {
+      "name": "invalid member status",
+      "pass": true
+    },
+    {
+      "name": "malformed product create payload",
+      "pass": true
+    },
+    {
+      "name": "malformed product update payload",
+      "pass": true
+    },
+    {
+      "name": "missing required product fields",
+      "pass": true
+    },
+    {
+      "name": "bulk product status commits",
+      "pass": true
+    },
+    {
+      "name": "missing bulk product rolls back",
+      "pass": true
+    },
+    {
+      "name": "create transaction rolls back DB errors",
+      "pass": true
+    },
+    {
+      "name": "product update persists all editable fields",
+      "pass": false,
+      "detail": "Fields ignored on update: shipping_type_id, shipping_fee, free_shipping_min, low_stock_threshold, unit_quantity, unit_name, unit_base_quantity, selling_point, return_policy, delivery_guide\n+ actual - expected\n\n+ [\n+   'shipping_type_id',\n+   'shipping_fee',\n+   'free_shipping_min',\n+   'low_stock_threshold',\n+   'unit_quantity',\n+   'unit_name',\n+   'unit_base_quantity',\n+   'selling_point',\n+   'return_policy',\n+   'delivery_guide'\n+ ]\n- []\n"
+    },
+    {
+      "name": "member update reports zero for nonexistent members",
+      "pass": false,
+      "detail": "Nonexistent member reported as updated"
+    },
+    {
+      "name": "member deletion reports actual affected count",
+      "pass": false,
+      "detail": "Zero affected rows reported as one deleted"
+    },
+    {
+      "name": "member CSV preserves selected status filter",
+      "pass": false,
+      "detail": "CSV ignores status filter"
+    },
+    {
+      "name": "restricted member restored to normal clears blacklist",
+      "pass": false,
+      "detail": "Restored active member remains blacklisted\n\n'Y' !== 'N'\n"
+    },
+    {
+      "name": "non-draft create succeeds and commits",
+      "pass": true
+    },
+    {
+      "name": "product delete reports missing record",
+      "pass": true
+    },
+    {
+      "name": "linked option creation preserves selected linked option ID",
+      "pass": false,
+      "detail": "linkedOptionId discarded on create"
+    },
+    {
+      "name": "HTTP unauthenticated product stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product search",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product search",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated categories",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user categories",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated category filters",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user category filters",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product create",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product create",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated product update",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user product update",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member stats",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member search",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member search",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member export",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member export",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member detail",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member delete",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated member bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user member bulk",
+      "pass": true
+    },
+    {
+      "name": "HTTP unauthenticated dashboard",
+      "pass": true
+    },
+    {
+      "name": "HTTP ordinary user dashboard",
+      "pass": true
+    },
+    {
+      "name": "HTTP administrator valid invalid-input response",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body member delete returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body member update returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body product update returns 400",
+      "pass": true
+    },
+    {
+      "name": "HTTP empty body product create returns 400",
+      "pass": false,
+      "detail": "Expected values to be strictly equal:\n\n500 !== 400\n"
+    },
+    {
+      "name": "HTTP unsupported image returns structured 400",
+      "pass": true
+    }
+  ]
+}

@@ -20,7 +20,7 @@ const getUserData = async (uid) => {
          FROM customer cst
          INNER JOIN user_status us ON cst.status_id = us.status_id
          INNER JOIN user_grade ug ON cst.grade_id = ug.grade_id
-         WHERE cst.uid = ? LIMIT 1`,
+         WHERE cst.uid = ? AND cst.withdrawn_at IS NULL AND us.status_code = 'ACTIVE' LIMIT 1`,
         [uid]
     );
     if (userInfo.length === 0) return null;
@@ -59,7 +59,9 @@ exports.login = async (req, res) => {
     }
 
     const [users] = await db.query(
-        'SELECT uid, email, password as password_hash, admin_yn AS adminYn FROM customer WHERE email = ? LIMIT 1',
+        `SELECT c.uid, c.email, c.password AS password_hash, c.admin_yn AS adminYn
+         FROM customer c JOIN user_status us ON us.status_id = c.status_id
+         WHERE c.email = ? AND c.withdrawn_at IS NULL AND us.status_code = 'ACTIVE' LIMIT 1`,
         [id.trim()]
     );
     if (users.length === 0) {
