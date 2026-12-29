@@ -23,10 +23,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // 미들웨어 설정
 app.use(cors({
-    origin: [
-        'http://localhost:3000',
-        process.env.FRONTEND_URL
-    ].filter(Boolean),
+    origin: (process.env.FRONTEND_URL || '').split(',').map(url => url.trim()).filter(Boolean),
     credentials: true
 }));
 app.use(express.json()); // JSON 요청 본문 파싱
@@ -47,5 +44,5 @@ app.use('/api/main', mainRoutes);
 
 // 서버 실행
 app.listen(PORT, () => {
-    console.log(`백엔드 서버 실행 중: http://localhost:${PORT}`);
+    console.log(`백엔드 서버 실행 중: port ${PORT}`);
 });

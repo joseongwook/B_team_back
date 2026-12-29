@@ -225,8 +225,11 @@ async function main() {
     // Actual Express requests verify routing and middleware order; mutation DB remains mocked.
     const app = express(); app.use(express.json());
     for (const [prefix, file] of [['adminProduct', 'adminProductRoutes'], ['adminMember', 'adminMemberRoutes'], ['adminDashBoard', 'adminDashBoardRoutes']]) app.use(`/api/${prefix}`, require(`../src/routes/${file}`));
-    const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const loopback = Object.values(require('node:os').networkInterfaces()).flat()
+        .find(info => info.internal && info.family === 'IPv4');
+    assert.ok(loopback, 'An internal IPv4 interface is required for the audit');
+    const server = await new Promise(resolve => { const s = app.listen(0, loopback.address, () => resolve(s)); });
+    const base = `http://${loopback.address}:${server.address().port}`;
     try {
         for (const [name, method, route] of [
             ['product stats', 'GET', 'adminProduct/getData'], ['product search', 'GET', 'adminProduct/searchList'],

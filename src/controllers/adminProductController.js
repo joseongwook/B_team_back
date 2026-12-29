@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { lowStockSql } = require('./adminStock');
 const db = require('../config/db');
+const SERVER_ORIGIN = require('../config/serverOrigin');
 
 exports.getCategories = async (_req, res) => {
     try {
@@ -133,8 +134,8 @@ const fetchProductList = async (query) => {
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
     const fromClause = "FROM products p INNER JOIN product_images t ON t.p_id = p.p_id AND t.image_type = 'THUMB' INNER JOIN category c ON p.category_id = c.category_id";
     const [ListData] = await db.query(
-        `SELECT CASE WHEN t.img_path LIKE 'http%' THEN CONCAT(t.img_path, t.img_server_name) ELSE CONCAT('http://localhost:5000', t.img_path, t.img_server_name) END AS image, p.p_id, p.p_name, p.brand_name, (SELECT c2.category_name FROM category c2 WHERE c.category_high_id = c2.category_id) AS high_category_name, c.category_name AS category_name, COALESCE((SELECT SUM(stock_qty) FROM product_option po WHERE po.p_id = p.p_id AND po.active_yn = 'Y'), 0) qty, (SELECT ps_name FROM product_status ps WHERE p.p_status = ps.ps_id) AS status, ${priceExpression} AS price ${fromClause} ${whereClause} ORDER BY p.p_id DESC LIMIT ? OFFSET ?`,
-        [...params, limit, offset]
+        `SELECT CASE WHEN t.img_path LIKE 'http%' THEN CONCAT(t.img_path, t.img_server_name) ELSE CONCAT(?, t.img_path, t.img_server_name) END AS image, p.p_id, p.p_name, p.brand_name, (SELECT c2.category_name FROM category c2 WHERE c.category_high_id = c2.category_id) AS high_category_name, c.category_name AS category_name, COALESCE((SELECT SUM(stock_qty) FROM product_option po WHERE po.p_id = p.p_id AND po.active_yn = 'Y'), 0) qty, (SELECT ps_name FROM product_status ps WHERE p.p_status = ps.ps_id) AS status, ${priceExpression} AS price ${fromClause} ${whereClause} ORDER BY p.p_id DESC LIMIT ? OFFSET ?`,
+        [SERVER_ORIGIN, ...params, limit, offset]
     );
 
     const [countRows] = await db.query(
@@ -203,13 +204,13 @@ exports.getProductDetail = async (req, res) => {
             `SELECT img_id, img_name, img_server_name, img_path,
                     CASE
                         WHEN img_path LIKE 'http%' THEN CONCAT(img_path, img_server_name)
-                        ELSE CONCAT('http://localhost:5000', img_path, img_server_name)
+                        ELSE CONCAT(?, img_path, img_server_name)
                     END AS image_url,
                     image_type, sort_order
              FROM product_images
              WHERE p_id = ?
              ORDER BY FIELD(image_type, 'THUMB', 'MAIN', 'SUB', 'DETAIL'), sort_order`,
-            [productId]
+            [SERVER_ORIGIN, productId]
         );
 
         const [options] = await db.query(

@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const SERVER_ORIGIN = require('../config/serverOrigin');
 
 const getCart = async (req, res) => {
     try {
@@ -10,7 +11,7 @@ const getCart = async (req, res) => {
             const delta = Number(row.price_delta) || 0;
             const price = Number(row.discount_price ?? row.p_price) + delta;
             const originalPrice = Math.max(Number(row.p_original_price) + delta, price);
-            const image = row.image && (/^https?:\/\//i.test(row.image) ? row.image : 'http://localhost:5000' + row.image);
+            const image = row.image && new URL(row.image, SERVER_ORIGIN).href;
             return {
                 id: row.id, productId: row.productId, optionId: row.optionId,
                 name: row.name, optionName: row.optionName, image: image || '',

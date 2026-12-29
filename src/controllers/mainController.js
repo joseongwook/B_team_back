@@ -1,6 +1,6 @@
 const db = require('../config/db');
 
-const SERVER_ORIGIN = process.env.SERVER_ORIGIN || 'http://localhost:5000';
+const SERVER_ORIGIN = require('../config/serverOrigin');
 
 // 메인 Contents01: 재구매 주기/횟수 기반 상품 조회 (카테고리 필터 지원)
 exports.getReorderItems = async (req, res) => {
@@ -114,10 +114,7 @@ exports.getReorderItems = async (req, res) => {
       LIMIT ?
     `;
 
-    const params =
-      userId > 0
-        ? [categoryId, categoryId, userId, SERVER_ORIGIN, limit]
-        : [categoryId, categoryId, SERVER_ORIGIN, limit];
+    const params = userId > 0 ? [categoryId, categoryId, userId, SERVER_ORIGIN, limit] : [categoryId, categoryId, SERVER_ORIGIN, limit];
 
     const [rows] = await db.query(sql, params);
 

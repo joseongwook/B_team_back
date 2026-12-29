@@ -191,11 +191,7 @@ exports.getProduct = async (req, res) => {
               (1 - COALESCE(pd.discount_price,p.p_price) / p.p_original_price) * 100)
           ELSE 0
           END AS discount_rate,
-        CASE
-          WHEN i.img_path LIKE 'http%'
-            THEN CONCAT(i.img_path,i.img_server_name)
-          ELSE CONCAT('http://localhost:5000',i.img_path,i.img_server_name)
-          END AS image,
+        CONCAT(i.img_path, i.img_server_name) AS image,
         COALESCE(rv.rating, 0) AS rating,
         COALESCE(rv.review_count, 0) AS review_count,
         p.create_date AS create_date,
