@@ -23,9 +23,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // 미들웨어 설정
 app.use(cors({
-    origin: 'http://localhost:3000',
-})); // React 개발 서버 허용
-
+    origin: [
+        'http://localhost:3000',
+        process.env.FRONTEND_URL
+    ].filter(Boolean),
+    credentials: true
+}));
 app.use(express.json()); // JSON 요청 본문 파싱
 app.use('/public', express.static(path.join(__dirname, '../public')));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
