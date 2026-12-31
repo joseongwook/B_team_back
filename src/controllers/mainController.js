@@ -187,6 +187,7 @@ exports.getSaleItems = async (req, res) => {
       SELECT
         p.p_id AS id,
         p.p_name AS name,
+        p.p_name AS title,
         p.category_id,
         CONCAT('/sub/productDetail/', p.p_id) AS path,
         CASE
@@ -204,7 +205,7 @@ exports.getSaleItems = async (req, res) => {
           )
         END AS image,
         p.p_name AS alt,
-        p.p_price AS original_price,
+        p.p_original_price AS original_price,
         COALESCE(pd.discount_price, p.p_price) AS price,
         CASE
           WHEN pd.discount_price IS NOT NULL AND p.p_price > pd.discount_price
@@ -234,7 +235,6 @@ exports.getSaleItems = async (req, res) => {
 
     const params = [categoryId, categoryId, SERVER_ORIGIN, limit];
     const [rows] = await db.query(sql, params);
-
     return res.json(rows);
   } catch (error) {
     console.error('메인 할인 상품 조회 실패:', error);
